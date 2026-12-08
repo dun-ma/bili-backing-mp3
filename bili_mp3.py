@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 import certifi
 import imageio_ffmpeg
 from yt_dlp import YoutubeDL
+from yt_dlp.extractor.bilibili import BiliBiliIE
 from yt_dlp.utils import DownloadError, sanitize_filename
 
 
@@ -102,6 +103,29 @@ def publish_file(source, folder, stem):
         return path
 
 
+class PublicBiliVideoIE(BiliBiliIE):
+    """Include the alternate audio URLs returned by the public player."""
+    @classmethod
+    def ie_key(cls):
+        return BiliBiliIE.ie_key()
+
+    def extract_formats(self, play_info):
+        formats = super().extract_formats(play_info)
+        audio = ((play_info or {}).get("dash") or {}).get("audio") or []
+        by_url = {f.get("url"): f for f in formats if f.get("vcodec") == "none"}
+        for track in audio:
+            primary = by_url.get(track.get("baseUrl") or track.get("base_url"))
+            if not primary:
+                continue
+            backups = track.get("backupUrl") or track.get("backup_url") or []
+            for index, backup in enumerate(dict.fromkeys(backups), start=1):
+                if backup != primary["url"] and backup.startswith("https://"):
+                    formats.append({**primary, "url": backup,
+                                    "format_id": f"{primary['format_id']}-backup{index}",
+                                    "source_preference": -index - 1})
+        return formats
+
+
 def export_mp3(share, folder=DEFAULT_OUTPUT, status=print, *, public_service=False):
     status("正在解析视频链接…")
     url = video_url(share)
@@ -122,12 +146,15 @@ def export_mp3(share, folder=DEFAULT_OUTPUT, status=print, *, public_service=Fal
                 "match_filter": match_filter_func("duration <= 900 & !is_live"),
                 "max_filesize": 80 * 1024 * 1024,
                 "allowed_extractors": ["BiliBili"],
+                "check_formats": "selected",
                 "playlist_items": "1",
             })
         status("正在获取视频音轨…")
         try:
             with YoutubeDL(options) as downloader:
-                info = downloader.extract_info(url, download=True)
+                if public_service:
+                    downloader.add_info_extractor(PublicBiliVideoIE())
+                info = downloader.extract_info(url, download=True, ie_key=BiliBiliIE.ie_key())
                 if not info or info.get("_type") in ("playlist", "multi_video"):
                     raise ExportError("此链接未返回单段音轨，请选择一个具体的视频分 P。")
                 source = Path(downloader.prepare_filename(info))
