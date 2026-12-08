@@ -7,7 +7,7 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 (
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto fail
 )
-".venv\Scripts\python.exe" gui.py || goto fail
+".venv\Scripts\python.exe" web_app.py || goto fail
 exit /b 0
 :fail
 echo Install Python 3.11 or newer, then try again.
