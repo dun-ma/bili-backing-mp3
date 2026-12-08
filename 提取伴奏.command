@@ -14,5 +14,4 @@ if ! .venv/bin/python -c 'import yt_dlp, imageio_ffmpeg, certifi' 2>/dev/null; t
   echo "首次使用，正在安装音频工具…"
   .venv/bin/python -m pip install -r requirements.txt
 fi
-.venv/bin/python bili_mp3.py
-open "$HOME/Downloads/B站伴奏"
+exec .venv/bin/python gui.py
