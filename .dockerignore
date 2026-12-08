@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!cloud_app.py
+!bili_mp3.py
+!hosted/
+hosted/*
+!hosted/package*.json
+!hosted/index.html
+!hosted/app.js
+!hosted/encode.js

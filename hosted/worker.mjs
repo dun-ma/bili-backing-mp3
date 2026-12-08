@@ -17,12 +17,29 @@ async function audio(text){
   }
   const id=url.pathname.match(/^\/video\/(BV[a-z\d]{10}|av\d+)\/?$/i)?.[1];
   if(!['m.bilibili.com','www.bilibili.com','bilibili.com'].includes(url.hostname)||!id) throw Error('请输入 B 站普通投稿视频链接。');
-  const view=await getData('/x/web-interface/view',id.startsWith('BV')?{bvid:id}:{aid:id.slice(2)});
   const p=Number(url.searchParams.get('p')||1);
+  if(!Number.isSafeInteger(p)||p<1) throw Error('分 P 编号无效。');
+  const page=await fetch('https://www.bilibili.com/video/'+id+'?p='+p,{redirect:'manual'});
+  if(!page.ok) throw Error('B 站暂未向本站提供此视频（'+page.status+'）。你也可以选择本地视频转换。');
+  const html=await page.text();
+  const embedded = name => {
+    const marker = new RegExp('window\\.'+name+'\\s*=\\s*').exec(html);
+    if (!marker) return null;
+    const start=marker.index+marker[0].length;
+    const end=html.indexOf('</script>',start);
+    if (end<0) return null;
+    const script=html.slice(start,end);
+    const boundary=script.lastIndexOf('}');
+    // The initial state is followed by additional JavaScript in some players.
+    try {return JSON.parse(script.slice(0,boundary+1));} catch {}
+    const separator=script.indexOf(';');
+    try {return JSON.parse(script.slice(0,separator));} catch {return null;}
+  };
+  const view=embedded('__INITIAL_STATE__')?.videoData || await getData('/x/web-interface/view',id.startsWith('BV')?{bvid:id}:{aid:id.slice(2)});
   const part=view.pages?.find(row=>row.page===p);
   if(!part) throw Error('找不到这个分 P。');
   if(part.duration>900) throw Error('网页版目前支持 15 分钟以内的视频。');
-  const play=await getData('/x/player/playurl',{bvid:view.bvid,cid:part.cid,fnval:16,fnver:0,fourk:1});
+  const play=embedded('__playinfo__')?.data || await getData('/x/player/playurl',{bvid:view.bvid,cid:part.cid,fnval:16,fnver:0,fourk:1});
   const track=(play.dash?.audio||[]).filter(t=>!t.codecs||t.codecs.startsWith('mp4a')).sort((a,b)=>b.bandwidth-a.bandwidth)[0];
   if(!track) throw Error('此视频没有可用的公开音轨。');
   const candidates=[track.baseUrl||track.base_url,...(track.backupUrl||track.backup_url||[])].filter(Boolean);

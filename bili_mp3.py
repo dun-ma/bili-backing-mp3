@@ -102,7 +102,7 @@ def publish_file(source, folder, stem):
         return path
 
 
-def export_mp3(share, folder=DEFAULT_OUTPUT, status=print):
+def export_mp3(share, folder=DEFAULT_OUTPUT, status=print, *, public_service=False):
     status("正在解析视频链接…")
     url = video_url(share)
     folder = Path(folder).expanduser().resolve()
@@ -116,6 +116,14 @@ def export_mp3(share, folder=DEFAULT_OUTPUT, status=print):
             "noplaylist": True, "playlistend": 1, "quiet": True, "noprogress": True,
             "socket_timeout": 25, "retries": 2, "cachedir": False,
         }
+        if public_service:
+            from yt_dlp.utils import match_filter_func
+            options.update({
+                "match_filter": match_filter_func("duration <= 900 & !is_live"),
+                "max_filesize": 80 * 1024 * 1024,
+                "allowed_extractors": ["BiliBili"],
+                "playlist_items": "1",
+            })
         status("正在获取视频音轨…")
         try:
             with YoutubeDL(options) as downloader:
@@ -125,6 +133,8 @@ def export_mp3(share, folder=DEFAULT_OUTPUT, status=print):
                 source = Path(downloader.prepare_filename(info))
         except DownloadError as exc:
             raise ExportError(f"B 站音轨获取失败。{exc}") from exc
+        if public_service and not source.is_file():
+            raise ExportError("此视频不支持公开提取，或超过 15 分钟 / 80 MB 限制。")
         title = info.get("title") or info["id"]
         status(f"正在转换 MP3 · {title}")
         target = work / "audio.mp3"
